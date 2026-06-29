@@ -1,0 +1,98 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mfa-service
+  labels:
+    app: mfa-service
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: mfa-service
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: mfa-service
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+      - name: mfa-service
+        image: yourorg/mfa-service:latest
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8080
+        env:
+        - name: DB_DSN
+          valueFrom:
+            secretKeyRef:
+              name: mfa-secrets
+              key: db-dsn
+        - name: REDIS_ADDR
+          valueFrom:
+            secretKeyRef:
+              name: mfa-secrets
+              key: redis-addr
+        - name: REDIS_PASS
+          valueFrom:
+            secretKeyRef:
+              name: mfa-secrets
+              key: redis-pass
+        - name: MASTER_KEY
+          valueFrom:
+            secretKeyRef:
+              name: mfa-secrets
+              key: master-key
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: 500m
+            memory: 256Mi
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mfa-service
+spec:
+  selector:
+    app: mfa-service
+  ports:
+  - port: 80
+    targetPort: 8080
+  type: ClusterIP
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: mfa-service-pdb
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app: mfa-service
