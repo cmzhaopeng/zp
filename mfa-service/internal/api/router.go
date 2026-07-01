@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"time"
 
@@ -18,7 +19,7 @@ import (
 )
 
 func NewRouter(cfg *config.Config, logger *zap.Logger) (http.Handler, error) {
-	db, err := pgxpool.New(nil, cfg.DBDSN)
+	db, err := pgxpool.New(context.Background(), cfg.DBDSN)
 	if err != nil {
 		return nil, err
 	}
